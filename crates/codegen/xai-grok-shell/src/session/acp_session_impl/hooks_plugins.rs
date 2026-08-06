@@ -757,6 +757,7 @@ impl SessionActor {
         let hook_count = registry.as_ref().map_or(0, |registry| registry.len());
         *self.hook_registry.borrow_mut() = registry;
         *self.hook_disabled.borrow_mut() = Arc::new(disabled);
+        self.sync_permission_request_hooks();
         tracing::info!(hook_count, "hooks reloaded mid-session");
 
         // Notify pager about hooks change.
@@ -932,6 +933,7 @@ impl SessionActor {
         };
         *self.hook_registry.borrow_mut() =
             xai_grok_agent::plugins::hooks_adapter::replace_plugin_hooks(base, new_specs);
+        self.sync_permission_request_hooks();
 
         xai_grok_telemetry::unified_log::info(
             "reload_plugins_impl: hooks done",

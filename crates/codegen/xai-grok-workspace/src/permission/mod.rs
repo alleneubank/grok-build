@@ -7,6 +7,7 @@ use xai_grok_permission_rules::gate_preflight;
 mod grants;
 mod hub_gate;
 mod hub_permission;
+mod lifecycle_hooks;
 mod managed_hooks;
 pub mod managed_policy {
     pub use crate::permission::managed_hooks::disabled_hooks_snapshot;
@@ -75,6 +76,7 @@ pub use hub_permission::{
     PermissionHookTransport, ToolServerPermissionTransport, hitl_permission_live_enabled,
     prompt_outcome_allows, request_permission_via_hub,
 };
+pub use lifecycle_hooks::PermissionRequestHookContext;
 pub(crate) use sandbox_gate::{
     SandboxPath, SettleContext, ViolationSettlement, refuse_mode_layer_write, settle_violation,
 };

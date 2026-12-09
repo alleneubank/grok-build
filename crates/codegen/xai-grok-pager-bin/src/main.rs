@@ -2034,6 +2034,9 @@ fn dispatch_doctor_if_requested(args: &PagerArgs) -> bool {
     true
 }
 fn main() {
+    let terminal_resume_token = std::env::var("OSC7577_TOKEN").ok();
+    // SAFETY: main has not started any threads. Only the pager needs this token.
+    unsafe { std::env::remove_var("OSC7577_TOKEN") };
     xai_grok_version::set_full_version(env!("VERSION_WITH_COMMIT"));
     xai_grok_telemetry::startup::mark_process_start();
     if let Some(code) = xai_grok_pager::app::mermaid_worker::maybe_run_render_subprocess() {
@@ -2114,7 +2117,11 @@ fn main() {
             eprintln!("grok: failed to start tokio runtime: {e}");
             shutdown_and_flush_telemetry(1);
         });
-    let result = run_and_shutdown(runtime, async_main(args), RUNTIME_SHUTDOWN_GRACE);
+    let result = run_and_shutdown(
+        runtime,
+        async_main(args, terminal_resume_token),
+        RUNTIME_SHUTDOWN_GRACE,
+    );
     xai_grok_telemetry::debug_log::flush();
     if let Err(e) = result {
         xai_tty_utils::restore_native_stderr();
@@ -2130,7 +2137,7 @@ fn main() {
     finalize_span_profile();
 }
 #[tracing::instrument(level = "debug", skip_all)]
-async fn async_main(mut args: PagerArgs) -> Result<()> {
+async fn async_main(mut args: PagerArgs, terminal_resume_token: Option<String>) -> Result<()> {
     xai_grok_extra_ca::ensure_default_crypto_provider();
     if let Some(Command::Completions { shell }) = &args.command {
         xai_grok_pager::completions_cmd::run(*shell);
@@ -2525,7 +2532,7 @@ async fn async_main(mut args: PagerArgs) -> Result<()> {
         } else {
             None
         };
-    let result = xai_grok_pager::app::run(args, bg_update_rx).await;
+    let result = xai_grok_pager::app::run(args, bg_update_rx, terminal_resume_token).await;
     xai_grok_sandbox::flush();
     match result {
         Ok(true) => {

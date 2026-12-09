@@ -75,6 +75,7 @@ use reader_thread::ReaderThread;
 pub mod signal_handler;
 mod teardown_fence;
 mod terminal_restore;
+mod terminal_resume;
 use terminal_restore::{emit_terminal_teardown_sequences, restore_terminal, set_panic_hook};
 #[cfg(test)]
 pub(crate) mod agent_test_fixtures;
@@ -709,7 +710,11 @@ pub async fn run(
     bg_update_rx: Option<
         tokio::sync::oneshot::Receiver<Option<xai_grok_update::auto_update::UpdateAvailable>>,
     >,
+    terminal_resume_token: Option<String>,
 ) -> anyhow::Result<bool> {
+    let terminal_resume = terminal_resume_token
+        .filter(|_| io::stderr().is_terminal() && terminal_resume::supports_launch(&args))
+        .and_then(terminal_resume::Reporter::new);
     let screen_mode_override = screen_mode_relaunch::take_screen_mode_env_override();
     let cancel = CancellationToken::new();
     let startup_start = std::time::Instant::now();
@@ -1198,6 +1203,7 @@ pub async fn run(
         bg_update_rx,
         writer_event_rx,
         &mut reader_thread,
+        terminal_resume,
     )
     .await;
     signal_handler::clear_quit_notify();

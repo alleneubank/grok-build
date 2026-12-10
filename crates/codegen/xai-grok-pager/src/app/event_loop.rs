@@ -1047,6 +1047,7 @@ pub(crate) async fn run(
     >,
     mut writer_event_rx: tokio::sync::mpsc::UnboundedReceiver<WriterEvent>,
     reader_thread: &mut ReaderThread,
+    mut terminal_resume: Option<super::terminal_resume::Reporter>,
 ) -> anyhow::Result<RunResult> {
     crate::unified_log::init(connection.tx.clone());
     crate::unified_log::info("pager started", None, None);
@@ -1865,6 +1866,7 @@ pub(crate) async fn run(
     let mut stall_rollup =
         super::event_loop_stall::StallRollup::new(super::event_loop_stall::STALL_REPORT_WINDOW);
     let loop_entry = std::time::Instant::now();
+    let mut preserve_terminal_resume = false;
     loop {
         if !session_load_barrier.is_empty() && acp_peek.is_none() {
             acp_peek = acp_rx.try_recv().ok();
@@ -2123,18 +2125,23 @@ pub(crate) async fn run(
                 None => std::future::pending().await,
             }
         };
+        if let Some(reporter) = &mut terminal_resume {
+            reporter.refresh(&app);
+        }
         tokio::select! {
             biased;
 
             // Leader disconnect: the bridge fires cancel when the IPC channel closes
             // Without this arm the loop would hang because AppView holds the client-side tx, keeping acp_rx open
             _ = connection_cancel.cancelled() => {
+                preserve_terminal_resume = true;
                 break;
             }
 
             // Graceful-quit request from the signal handler
             // Kept high in the biased order so a SIGTERM quit isn't starved by an ACP firehose
             _ = quit_notify.notified() => {
+                preserve_terminal_resume = true;
                 let effs = dispatch::dispatch(Action::Quit, &mut app);
                 let _ = process_effects(effs, &mut tasks, &mut app, &progress_tx);
                 break;
@@ -2952,6 +2959,13 @@ pub(crate) async fn run(
         }
         presenter.present_if_dirty(&mut app, terminal);
         schedule_tick(&mut animation_tick_at, &app, tick_interval);
+    }
+    if !preserve_terminal_resume
+        && app.relaunch.is_none()
+        && !app.quit_for_update
+        && let Some(reporter) = &mut terminal_resume
+    {
+        reporter.clear(&app);
     }
     flush_pending_stall(&mut stall_rollup);
     app.notification_service.shutdown();
